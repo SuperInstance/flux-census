@@ -1,0 +1,135 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="flux-census"><title>flux_census - Rust</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../static.files/rustdoc-0c87338a.css"><meta name="rustdoc-vars" data-root-path="../" data-static-root-path="../static.files/" data-current-crate="flux_census" data-themes="" data-resource-suffix="" data-rustdoc-version="1.99.1 (58cf8f9c3 2026-10-13)" data-channel="1.99.1" data-search-js="search-cf4fc35e.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../static.files/storage-41dd4d93.js"></script><script defer src="../crates.js"></script><script defer src="../static.files/main-417ebf0a.js"></script><noscript><link rel="stylesheet" href="../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../static.files/favicon-044be391.svg"></head><body class="rustdoc mod crate"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><rustdoc-topbar><h2><a href="#">Crate flux_census</a></h2></rustdoc-topbar><nav class="sidebar"><div class="sidebar-crate"><h2><a href="../flux_census/index.html">flux_<wbr>census</a><span class="version">0.1.1</span></h2></div><div class="sidebar-elems"><ul class="block"><li><a id="all-types" href="all.html">All Items</a></li></ul><section id="rustdoc-toc"><h3><a href="#">Sections</a></h3><ul class="block top-toc"><li><a href="#flux-census" title="flux-census">flux-census</a><ul><li><a href="#why-it-exists" title="Why it exists">Why it exists</a></li><li><a href="#theory" title="Theory">Theory</a></li><li><a href="#worked-example" title="Worked example">Worked example</a></li><li><a href="#api-guide" title="API guide">API guide</a></li><li><a href="#honest-limitations" title="Honest limitations">Honest limitations</a></li><li><a href="#not-this-look-next" title="Not this? Look next">Not this? Look next</a></li><li><a href="#goes-with" title="Goes with">Goes with</a></li><li><a href="#help-improve--expand" title="Help improve / expand">Help improve / expand</a></li><li><a href="#references" title="References">References</a></li></ul></li></ul><h3><a href="#structs">Crate Items</a></h3><ul class="block"><li><a href="#structs" title="Structs">Structs</a></li></ul></section><div id="rustdoc-modnav"></div></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><div class="width-limiter"><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1>Crate <span>flux_<wbr>census</span>&nbsp;<button id="copy-path" title="Copy item path to clipboard">Copy item path</button></h1><rustdoc-toolbar></rustdoc-toolbar><span class="sub-heading"><a class="src" href="../src/flux_census/lib.rs.html#1-389">Source</a> </span></div><details class="toggle top-doc" open><summary class="hideme"><span>Expand description</span></summary><div class="docblock"><h2 id="flux-census"><a class="doc-anchor" href="#flux-census">§</a>flux-census</h2>
+<p>A population is a list of individuals with one numeric metric each; this
+crate computes the descriptive statistics of that metric — mean, median,
+population standard deviation, percentiles, z-score outliers, and an
+endpoint trend of recorded aggregates.</p>
+<div class="example-wrap"><pre class="language-toml"><code>[dependencies]
+flux-census = &quot;0.1.1&quot;</code></pre></div><h3 id="why-it-exists"><a class="doc-anchor" href="#why-it-exists">§</a>Why it exists</h3>
+<p>What summary of a fleet’s current metric values can be computed exactly,
+in one pass over a stored list, with no sampling and no inference? That
+is the whole question. The negative space: this is not a statistics
+library in the inferential sense. There are no confidence intervals, no
+hypothesis tests, no streaming/online algorithms, no weighted statistics,
+and no regression. If you need those, use a general statistics crate
+(e.g. <code>statistical</code> or <code>ndarray-stats</code>) or
+<a href="https://github.com/SuperInstance/lau-probability-theory">lau-probability-theory</a>
+for distributions and tests. <code>flux-census</code> exists so a FLUX agent can ask
+“where does this individual sit in the current population?” with a
+zero-dependency type whose conventions are stated below.</p>
+<h3 id="theory"><a class="doc-anchor" href="#theory">§</a>Theory</h3>
+<p>Let the metrics be $x_1,\dots,x_n$ (the <code>metric: f64</code> field of each
+<code>Individual</code>; <code>id: u16</code>, <code>group: u8</code>, and <code>timestamp: i64</code> are labels and
+do not enter the arithmetic).</p>
+<ul>
+<li><strong>Mean</strong> $\bar x = \frac1n\sum x_i$.</li>
+<li><strong>Population variance</strong> $\sigma^2 = \frac1n\sum (x_i-\bar x)^2$ —
+divided by $n$, not $n-1$. This is the variance <em>of this population</em>,
+not an unbiased estimate of a larger population’s variance. For a
+sample-variance convention you must rescale by $n/(n-1)$ yourself.</li>
+<li><strong>Median</strong>: middle value of the sorted metrics, or the mean of the two
+middle values for even $n$.</li>
+<li><strong>Percentile</strong> <code>percentile(p)</code>: nearest-rank by truncation,
+<code>sorted[floor(p·(n−1))]</code>, clamped to the last index. There is <strong>no
+interpolation</strong> between order statistics, and $p$ outside $[0,1]$ is
+not rejected: $p&lt;0$ truncates toward zero in the cast and behaves like
+a small index, $p&gt;1$ clamps to the maximum.</li>
+<li><strong>Outliers</strong> <code>outliers(t)</code>: individuals with
+$|x_i-\bar x| &gt; t\sigma$. With $t$ as a z-score threshold. Note the
+masking effect: the outliers themselves inflate $\sigma$, so a single
+extreme value in a small population may not exceed any threshold
+(for $n$ points, no z-score can exceed $\sqrt{n-1}$).</li>
+<li><strong>Trend</strong> <code>trend()</code>: $(last-first)/|first|$ over aggregates recorded
+with <code>record_aggregate</code>. Endpoints only — intermediate values, spacing,
+and timestamps are ignored. It is a relative change, not a slope.</li>
+</ul>
+<p>Empty-population convention: <code>stats()</code> returns all zeros with
+<code>count = 0</code>; <code>percentile</code> returns <code>0.0</code>; <code>trend</code> returns <code>0.0</code> with
+fewer than two aggregates or a zero first aggregate. Zero is a sentinel
+here, not a measurement — check <code>count</code>.</p>
+<p>Sorting uses <code>f64::total_cmp</code>, so NaN metrics sort deterministically
+(above $+\infty$) instead of panicking; a NaN metric still poisons the
+mean and standard deviation to NaN. Duplicate <code>id</code>s are allowed:
+<code>remove(id)</code> removes <em>all</em> individuals with that id, <code>update</code> and <code>find</code>
+act on the first.</p>
+<h3 id="worked-example"><a class="doc-anchor" href="#worked-example">§</a>Worked example</h3>
+<p>Metrics $2,4,4,4,5,5,7,9$: mean $5$, population variance
+$(9+1+1+1+0+0+4+16)/8 = 4$, so $\sigma = 2$ exactly; median $4.5$.</p>
+
+<div class="example-wrap"><pre class="rust rust-example-rendered"><code><span class="kw">use </span>flux_census::Census;
+
+<span class="kw">let </span><span class="kw-2">mut </span>c = Census::new();
+<span class="kw">for </span>(i, m) <span class="kw">in </span>[<span class="number">2.0</span>, <span class="number">4.0</span>, <span class="number">4.0</span>, <span class="number">4.0</span>, <span class="number">5.0</span>, <span class="number">5.0</span>, <span class="number">7.0</span>, <span class="number">9.0</span>].iter().enumerate() {
+    c.add(i <span class="kw">as </span>u16, <span class="number">0</span>, <span class="kw-2">*</span>m, <span class="number">0</span>);
+}
+<span class="kw">let </span>s = c.stats();
+<span class="macro">assert_eq!</span>((s.count, s.mean, s.median, s.stddev, s.min, s.max),
+           (<span class="number">8</span>, <span class="number">5.0</span>, <span class="number">4.5</span>, <span class="number">2.0</span>, <span class="number">2.0</span>, <span class="number">9.0</span>));
+<span class="macro">assert_eq!</span>(c.percentile(<span class="number">0.5</span>), <span class="number">4.0</span>); <span class="comment">// floor(0.5*7)=3rd index, no interpolation
+</span><span class="macro">assert_eq!</span>(c.top_n(<span class="number">1</span>)[<span class="number">0</span>].metric, <span class="number">9.0</span>);
+c.record_aggregate(<span class="number">100.0</span>);
+c.record_aggregate(<span class="number">110.0</span>);
+<span class="macro">assert!</span>((c.trend() - <span class="number">0.1</span>).abs() &lt; <span class="number">1e-12</span>);</code></pre></div><h3 id="api-guide"><a class="doc-anchor" href="#api-guide">§</a>API guide</h3><div><table><thead><tr><th>Operation</th><th>Signature</th><th>Cost</th><th>Failure mode</th></tr></thead><tbody>
+<tr><td>add</td><td><code>add(&amp;mut self, id: u16, group: u8, metric: f64, ts: i64)</code></td><td>O(1) amortised</td><td>none; duplicates allowed</td></tr>
+<tr><td>remove / update / find</td><td><code>remove(id) -&gt; bool</code>, <code>update(id, metric) -&gt; bool</code>, <code>find(id) -&gt; Option&lt;&amp;Individual&gt;</code></td><td>O(n)</td><td><code>false</code>/<code>None</code> if id absent</td></tr>
+<tr><td>stats</td><td><code>stats() -&gt; Stats</code>, <code>group_stats(group: u8) -&gt; Stats</code></td><td>O(n log n) (sort for median)</td><td>zero sentinel when empty</td></tr>
+<tr><td>ranking</td><td><code>top_n(n)</code>, <code>bottom_n(n) -&gt; Vec&lt;&amp;Individual&gt;</code></td><td>O(n log n)</td><td>returns fewer if $n$ exceeds population</td></tr>
+<tr><td>percentile</td><td><code>percentile(p: f64) -&gt; f64</code></td><td>O(n log n)</td><td><code>0.0</code> when empty</td></tr>
+<tr><td>trend</td><td><code>record_aggregate(v)</code>, <code>trend() -&gt; f64</code></td><td>O(1)</td><td><code>0.0</code> sentinel, see Theory</td></tr>
+<tr><td>outliers</td><td><code>outliers(threshold: f64) -&gt; Vec&lt;&amp;Individual&gt;</code></td><td>O(n log n)</td><td>empty if $n&lt;2$</td></tr>
+</tbody></table>
+</div>
+<p><code>Stats { mean, median, stddev, min, max, count }</code> and
+<code>Individual { id, group, metric, timestamp }</code> are plain public-field
+structs. No operation panics on caller input; there is no error type.</p>
+<h3 id="honest-limitations"><a class="doc-anchor" href="#honest-limitations">§</a>Honest limitations</h3>
+<ul>
+<li>Everything is recomputed from the stored <code>Vec</code> on each query; there is
+no incremental update. Fine for fleet-sized populations, wrong tool
+for millions of points queried repeatedly.</li>
+<li>Population (÷n) variance only; no sample variance, skewness, kurtosis,
+covariance, or correlation.</li>
+<li><code>id</code> is <code>u16</code> (65 536 distinct ids) and <code>group</code> is <code>u8</code>; both are
+labels, uniqueness is not enforced.</li>
+<li>Timestamps are stored and never used.</li>
+<li>NaN/infinite metrics are accepted and propagate into mean/stddev.</li>
+</ul>
+<h3 id="not-this-look-next"><a class="doc-anchor" href="#not-this-look-next">§</a>Not this? Look next</h3>
+<ul>
+<li>Need inference (tests, intervals, distributions)? Use
+<a href="https://github.com/SuperInstance/lau-probability-theory">lau-probability-theory</a>
+— this crate only describes the population in hand.</li>
+<li>Need entropy of the metric distribution? Use
+<a href="https://github.com/SuperInstance/lau-information-theory">lau-information-theory</a>
+(<code>shannon_entropy</code> over a histogram you build); census has no binning.</li>
+<li>Need per-agent trust scores rather than population summaries? That is
+<a href="https://github.com/SuperInstance/flux-trust">flux-trust</a>.</li>
+</ul>
+<h3 id="goes-with"><a class="doc-anchor" href="#goes-with">§</a>Goes with</h3>
+<p>Recipe: agents report a metric → <code>Census::add(id, group, metric, ts)</code> →
+<code>group_stats</code> per cohort → <code>outliers(2.5)</code> flags individuals for
+<a href="https://github.com/SuperInstance/flux-trust">flux-trust</a> observation or
+<a href="https://github.com/SuperInstance/plato-deadband">plato-deadband</a> P0
+review. Handoff types are plain: <code>f64</code> metrics in, <code>Stats</code> /
+<code>Vec&lt;&amp;Individual&gt;</code> out. Periodic <code>record_aggregate(stats().mean)</code> feeds
+<code>trend()</code>.</p>
+<h3 id="help-improve--expand"><a class="doc-anchor" href="#help-improve--expand">§</a>Help improve / expand</h3>
+<ul>
+<li>Add a checked sample-variance accessor <code>sample_stddev() -&gt; Option&lt;f64&gt;</code>
+(None for $n&lt;2$); done when a test pins
+<code>sample = population * sqrt(n/(n-1))</code> on the worked example.</li>
+<li>Interpolated percentile (linear, type-7) as a <em>separate</em> method; the
+existing truncation convention must not change silently.</li>
+<li>A population where <code>stats()</code> disagrees with hand computation falsifies
+the Theory section — submit the metric list.</li>
+</ul>
+<h3 id="references"><a class="doc-anchor" href="#references">§</a>References</h3>
+<ul>
+<li>Press, W. H. et al. (2007). <em>Numerical Recipes</em>, 3rd ed., §14.1
+(descriptive statistics; population vs sample variance).</li>
+<li>Hyndman, R. J. &amp; Fan, Y. (1996). Sample quantiles in statistical
+packages. <em>The American Statistician</em> 50(4), 361–365. (This crate’s
+percentile is a truncated nearest-rank rule, none of their nine types
+exactly — stated so nobody assumes type 7.)</li>
+</ul>
+<p>MIT. Zero dependencies.</p>
+</div></details><h2 id="structs" class="section-header">Structs<a href="#structs" class="anchor">§</a></h2><dl class="item-table"><dt><a class="struct" href="struct.Census.html" title="struct flux_census::Census">Census</a></dt><dt><a class="struct" href="struct.Individual.html" title="struct flux_census::Individual">Individual</a></dt><dt><a class="struct" href="struct.Stats.html" title="struct flux_census::Stats">Stats</a></dt></dl></section></div></main></body></html>

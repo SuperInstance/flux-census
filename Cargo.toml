@@ -1,4 +1,5 @@
 [package]
+documentation = "https://docs.rs/flux-census"
 description = "Population statistics in Rust: mean, median, standard deviation, percentiles, outliers and trend analysis"
 license = "MIT"
 repository = "https://github.com/SuperInstance/flux-census"
@@ -6,5 +7,5 @@ readme = "README.md"
 keywords = ["statistics", "percentiles", "outliers", "flux", "analysis"]
 categories = ["science", "mathematics"]
 name = "flux-census"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"

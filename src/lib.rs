@@ -1,3 +1,5 @@
+#![doc = include_str!("../README.md")]
+#![forbid(unsafe_code)]
 #[derive(Clone, Debug)]
 pub struct Individual {
     pub id: u16,
@@ -21,6 +23,12 @@ pub struct Census {
     history: Vec<f64>,
 }
 
+impl Default for Census {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Census {
     pub fn new() -> Self {
         Self {
@@ -30,7 +38,12 @@ impl Census {
     }
 
     pub fn add(&mut self, id: u16, group: u8, metric: f64, ts: i64) {
-        self.individuals.push(Individual { id, group, metric, timestamp: ts });
+        self.individuals.push(Individual {
+            id,
+            group,
+            metric,
+            timestamp: ts,
+        });
     }
 
     pub fn remove(&mut self, id: u16) -> bool {
@@ -55,7 +68,14 @@ impl Census {
     fn compute_stats(metrics: &[f64]) -> Stats {
         let count = metrics.len();
         if count == 0 {
-            return Stats { mean: 0.0, median: 0.0, stddev: 0.0, min: 0.0, max: 0.0, count: 0 };
+            return Stats {
+                mean: 0.0,
+                median: 0.0,
+                stddev: 0.0,
+                min: 0.0,
+                max: 0.0,
+                count: 0,
+            };
         }
         let sum: f64 = metrics.iter().sum();
         let mean = sum / count as f64;
@@ -64,13 +84,20 @@ impl Census {
         let min = metrics.iter().cloned().fold(f64::INFINITY, f64::min);
         let max = metrics.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
         let mut sorted = metrics.to_vec();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let median = if count % 2 == 0 {
+        sorted.sort_by(|a, b| a.total_cmp(b));
+        let median = if count.is_multiple_of(2) {
             (sorted[count / 2 - 1] + sorted[count / 2]) / 2.0
         } else {
             sorted[count / 2]
         };
-        Stats { mean, median, stddev, min, max, count }
+        Stats {
+            mean,
+            median,
+            stddev,
+            min,
+            max,
+            count,
+        }
     }
 
     pub fn stats(&self) -> Stats {
@@ -79,7 +106,12 @@ impl Census {
     }
 
     pub fn group_stats(&self, group: u8) -> Stats {
-        let metrics: Vec<f64> = self.individuals.iter().filter(|i| i.group == group).map(|i| i.metric).collect();
+        let metrics: Vec<f64> = self
+            .individuals
+            .iter()
+            .filter(|i| i.group == group)
+            .map(|i| i.metric)
+            .collect();
         Self::compute_stats(&metrics)
     }
 
@@ -89,22 +121,24 @@ impl Census {
 
     pub fn top_n(&self, n: usize) -> Vec<&Individual> {
         let mut sorted: Vec<&Individual> = self.individuals.iter().collect();
-        sorted.sort_by(|a, b| b.metric.partial_cmp(&a.metric).unwrap());
+        sorted.sort_by(|a, b| b.metric.total_cmp(&a.metric));
         sorted.truncate(n);
         sorted
     }
 
     pub fn bottom_n(&self, n: usize) -> Vec<&Individual> {
         let mut sorted: Vec<&Individual> = self.individuals.iter().collect();
-        sorted.sort_by(|a, b| a.metric.partial_cmp(&b.metric).unwrap());
+        sorted.sort_by(|a, b| a.metric.total_cmp(&b.metric));
         sorted.truncate(n);
         sorted
     }
 
     pub fn percentile(&self, p: f64) -> f64 {
-        if self.individuals.is_empty() { return 0.0; }
+        if self.individuals.is_empty() {
+            return 0.0;
+        }
         let mut sorted: Vec<f64> = self.individuals.iter().map(|i| i.metric).collect();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        sorted.sort_by(|a, b| a.total_cmp(b));
         let idx = (p * (sorted.len() - 1) as f64) as usize;
         sorted[idx.min(sorted.len() - 1)]
     }
@@ -114,19 +148,26 @@ impl Census {
     }
 
     pub fn trend(&self) -> f64 {
-        if self.history.len() < 2 { return 0.0; }
+        if self.history.len() < 2 {
+            return 0.0;
+        }
         let first = self.history[0];
-        let last = *self.history.last().unwrap();
-        if first == 0.0 { return 0.0; }
+        let last = self.history[self.history.len() - 1];
+        if first == 0.0 {
+            return 0.0;
+        }
         (last - first) / first.abs()
     }
 
     pub fn outliers(&self, threshold: f64) -> Vec<&Individual> {
-        if self.individuals.len() < 2 { return Vec::new(); }
+        if self.individuals.len() < 2 {
+            return Vec::new();
+        }
         let stats = self.stats();
-        self.individuals.iter().filter(|i| {
-            (i.metric - stats.mean).abs() > threshold * stats.stddev
-        }).collect()
+        self.individuals
+            .iter()
+            .filter(|i| (i.metric - stats.mean).abs() > threshold * stats.stddev)
+            .collect()
     }
 }
 
